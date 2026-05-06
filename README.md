@@ -403,16 +403,3 @@ simple-task-queue-api/
 | Erro Lombok / `TypeTag` ao compilar | Versão antiga do projeto com Lombok | Versão atual **sem Lombok**; use JDK 21+. |
 
 ---
-
-## 14. Melhorias futuras e licença
-
-- Autenticação **JWT**  
-- Fila real (**RabbitMQ**, **AWS SQS**)  
-- **Métricas** (Prometheus), logs estruturados  
-- Testes unitários e de integração  
-- Paginação nas listagens  
-- **WebSocket** para push de status  
-
-**Versão:** `1.0.0-SNAPSHOT` — adequada para portfólio e evolução incremental.
-
-**Licença:** defina no repositório (ex.: MIT), conforme sua preferência.
