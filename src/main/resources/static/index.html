@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fila de tarefas — painel de testes</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0c1015;
+      --surface: #161c24;
+      --surface2: #1c242e;
+      --border: #2a3544;
+      --text: #eef2f7;
+      --muted: #8d9db0;
+      --accent: #4aa8ff;
+      --accent-dim: #2f8ae0;
+      --ok: #45d695;
+      --warn: #f0b429;
+      --danger: #ff7b72;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "DM Sans", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      font-size: 15px;
+    }
+    a { color: var(--accent); }
+    a:hover { text-decoration: underline; }
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 1.5rem 1rem 3rem;
+    }
+
+    .top {
+      margin-bottom: 1.75rem;
+    }
+    .top h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin: 0 0 0.25rem;
+      letter-spacing: -0.03em;
+    }
+    .top .tagline {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+      max-width: 42em;
+    }
+    .top-links {
+      margin-top: 0.85rem;
+      font-size: 0.9rem;
+    }
+
+    /* Passo a passo */
+    .guide {
+      background: linear-gradient(145deg, var(--surface2) 0%, var(--surface) 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.15rem 1.25rem 1.25rem;
+      margin-bottom: 1.75rem;
+    }
+    .guide > strong {
+      display: block;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.9rem;
+      font-weight: 600;
+    }
+    .steps {
+      display: grid;
+      gap: 0.75rem;
+    }
+    @media (min-width: 720px) {
+      .steps {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1rem 1.25rem;
+      }
+    }
+    .step {
+      display: flex;
+      gap: 0.75rem;
+      align-items: flex-start;
+    }
+    .step-num {
+      flex-shrink: 0;
+      width: 1.75rem;
+      height: 1.75rem;
+      border-radius: 50%;
+      background: rgba(74, 168, 255, 0.18);
+      color: var(--accent);
+      font-size: 0.85rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+    .step-body { min-width: 0; }
+    .step-body dt {
+      margin: 0;
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+    .step-body dd {
+      margin: 0.2rem 0 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.35rem 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    .card-head {
+      display: flex;
+      align-items: baseline;
+      gap: 0.65rem;
+      margin-bottom: 0.35rem;
+    }
+    .card-badge {
+      flex-shrink: 0;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 0.2rem 0.45rem;
+      border-radius: 6px;
+      background: rgba(74, 168, 255, 0.2);
+      color: var(--accent);
+    }
+    .card h2 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: -0.02em;
+    }
+    .card-desc {
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin: 0 0 1.15rem;
+      max-width: 48em;
+    }
+    .field {
+      margin-bottom: 1rem;
+    }
+    .field:last-of-type { margin-bottom: 0; }
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 0.4rem;
+    }
+    .hint {
+      font-size: 0.78rem;
+      font-weight: 400;
+      color: var(--muted);
+      margin-top: 0.35rem;
+      line-height: 1.45;
+    }
+    input[type="text"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 0.65rem 0.8rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.92rem;
+    }
+    textarea {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.8rem;
+      min-height: 130px;
+      resize: vertical;
+      line-height: 1.45;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+      margin-top: 1.1rem;
+    }
+    button {
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 0.6rem 1.1rem;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.06s;
+    }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      color: #0a1628;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-dim); color: #fff; }
+    .btn-secondary {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      margin-bottom: 38px;
+    }
+    .btn-secondary:hover:not(:disabled) { border-color: var(--muted); }
+    .btn-ghost {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-danger {
+      background: rgba(255, 123, 114, 0.14);
+      color: var(--danger);
+      border: 1px solid rgba(255, 123, 114, 0.4);
+    }
+    .btn-small { padding: 0.38rem 0.65rem; font-size: 0.76rem; }
+
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: flex-end;
+    }
+    .toolbar-row .grow { flex: 1; min-width: 200px; }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1rem;
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin: 0.75rem 0 1rem;
+      padding: 0.65rem 0.75rem;
+      background: var(--bg);
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .legend span { white-space: nowrap; }
+
+    .table-wrap {
+      overflow-x: auto;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.7rem 0.8rem;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      background: rgba(0, 0, 0, 0.22);
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255, 255, 255, 0.025); }
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.45rem;
+      border-radius: 6px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .st-PENDING { background: rgba(240, 180, 41, 0.2); color: var(--warn); }
+    .st-PROCESSING { background: rgba(74, 168, 255, 0.2); color: var(--accent); }
+    .st-COMPLETED { background: rgba(69, 214, 149, 0.2); color: var(--ok); }
+    .st-FAILED { background: rgba(255, 123, 114, 0.2); color: var(--danger); }
+    .st-RETRYING { background: rgba(141, 157, 176, 0.22); color: #b4c0d0; }
+    .mono { font-family: "JetBrains Mono", monospace; font-size: 0.72rem; }
+    .cell-actions { min-width: 140px; vertical-align: middle; }
+    .action-hint { font-size: 0.72rem; color: var(--muted); margin-top: 0.25rem; }
+
+    details.advanced {
+      margin-top: 1.25rem;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.85rem;
+      background: rgba(0, 0, 0, 0.15);
+    }
+    details.advanced summary {
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--muted);
+      user-select: none;
+    }
+    details.advanced[open] summary { margin-bottom: 0.75rem; }
+
+    #toast {
+      position: fixed;
+      bottom: 1.25rem;
+      right: 1.25rem;
+      max-width: min(400px, calc(100vw - 2rem));
+      padding: 0.85rem 1rem;
+      border-radius: var(--radius);
+      font-size: 0.86rem;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+      z-index: 50;
+      display: none;
+    }
+    #toast.show { display: block; }
+    #toast.error {
+      background: #2d1818;
+      border: 1px solid var(--danger);
+      color: #ffc9c4;
+    }
+    #toast.ok {
+      background: #142620;
+      border: 1px solid var(--ok);
+      color: #b8f0d4;
+    }
+    .empty {
+      color: var(--muted);
+      padding: 2rem 1rem;
+      text-align: center;
+      font-size: 0.9rem;
+    }
+    .callout {
+      background: rgba(74, 168, 255, 0.1);
+      border: 1px solid rgba(74, 168, 255, 0.38);
+      border-radius: 10px;
+      padding: 1rem 1.1rem;
+      margin-bottom: 1.15rem;
+      font-size: 0.88rem;
+      line-height: 1.55;
+    }
+    .callout strong { color: var(--text); }
+    .callout em { color: #b8d4f0; font-style: normal; font-weight: 600; }
+    .status-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1rem;
+      margin-bottom: 0.85rem;
+      padding: 0.65rem 0.85rem;
+      background: var(--bg);
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .status-row strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+    #lastRefresh {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <h1>Painel de testes — fila de tarefas</h1>
+      <p class="tagline">
+        Use esta página para experimentar a API sem Postman. Ela e os endpoints <span class="mono">/api/tasks</span>
+        vêm do mesmo servidor — basta ter a aplicação Spring Boot rodando.
+      </p>
+      <div class="top-links">
+        <a href="/swagger-ui.html">Documentação interativa (Swagger)</a>
+        ·
+        <a href="/v3/api-docs">Especificação OpenAPI (JSON)</a>
+      </div>
+    </header>
+
+    <section class="guide" aria-labelledby="guide-title">
+      <strong id="guide-title">Como usar (ordem sugerida)</strong>
+      <div class="steps">
+        <div class="step">
+          <span class="step-num" aria-hidden="true">1</span>
+          <dl class="step-body">
+            <dt>Conferir se a API está no ar</dt>
+            <dd>Se você está vendo esta página no navegador, o servidor já está respondendo neste endereço.</dd>
+          </dl>
+        </div>
+        <div class="step">
+          <span class="step-num" aria-hidden="true">2</span>
+          <dl class="step-body">
+            <dt>Criar uma tarefa</dt>
+            <dd>Preencha o tipo e o JSON do payload. A tarefa aparece na lista com status <strong>PENDING</strong>.</dd>
+          </dl>
+        </div>
+        <div class="step">
+          <span class="step-num" aria-hidden="true">3</span>
+          <dl class="step-body">
+            <dt>Aguardar o processamento automático (nada fica PENDING para sempre)</dt>
+            <dd>
+              Um <strong>worker</strong> no servidor, a cada ~10&nbsp;s, tira tarefas da fila, simula 2–5&nbsp;s de trabalho
+              e muda o status para <strong>COMPLETED</strong> ou <strong>FAILED</strong>. A tabela aqui só muda quando você
+              <strong>atualiza sozinha a cada poucos segundos</strong> (veja o rodapé da lista).
+            </dd>
+          </dl>
+        </div>
+        <div class="step">
+          <span class="step-num" aria-hidden="true">4</span>
+          <dl class="step-body">
+            <dt>Retry ou exclusão</dt>
+            <dd>Se ficar <strong>FAILED</strong> e ainda houver tentativas, aparece <strong>Repetir</strong>. <strong>Excluir</strong> não é permitido enquanto estiver <strong>PROCESSING</strong>.</dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="create-title">
+      <div class="card-head">
+        <span class="card-badge" aria-hidden="true">A</span>
+        <h2 id="create-title">Criar nova tarefa</h2>
+      </div>
+      <p class="card-desc">
+        O processamento é só simulado (logs no servidor). O payload é qualquer JSON válido; o exemplo abaixo imita um e-mail.
+      </p>
+      <div class="field">
+        <label for="type">Tipo da tarefa</label>
+        <select id="type" aria-describedby="type-hint">
+          <option value="SEND_EMAIL">SEND_EMAIL — simula envio de e-mail</option>
+          <option value="GENERATE_REPORT">GENERATE_REPORT — simula relatório</option>
+          <option value="PROCESS_FILE">PROCESS_FILE — simula arquivo</option>
+          <option value="SYNC_DATA">SYNC_DATA — simula sincronização</option>
+        </select>
+        <p id="type-hint" class="hint">Escolha uma das quatro operações que a API aceita.</p>
+      </div>
+      <div class="field">
+        <label for="payload">Payload (corpo em JSON)</label>
+        <textarea id="payload" spellcheck="false" aria-describedby="payload-hint">{
+  "to": "cliente@email.com",
+  "subject": "Bem-vindo",
+  "message": "Teste pelo painel."
+}</textarea>
+        <p id="payload-hint" class="hint">Precisa ser JSON válido. Será gravado como texto no banco e processado depois.</p>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn-primary" id="btnCreate">Criar tarefa e ir para a lista</button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="list-title">
+      <div class="card-head">
+        <span class="card-badge" aria-hidden="true">B</span>
+        <h2 id="list-title">Lista de tarefas</h2>
+      </div>
+      <p class="card-desc">
+        A tabela abaixo <strong>atualiza sozinha a cada 5 segundos</strong> — dá para acompanhar PENDING → COMPLETED/FAILED sem clicar.
+        O botão “Atualizar lista agora” só força uma leitura imediata se quiser.
+      </p>
+      <div class="callout">
+        <strong>PENDING é só o primeiro passo.</strong>
+        Não há botão “rodar tarefa”: o backend já processa sozinho. Em ordem típica:
+        <strong>PENDING</strong> → <strong>PROCESSING</strong> (worker pegou) → <strong>COMPLETED</strong> ou <strong>FAILED</strong>
+        (simulação termina). Em geral espere <strong>~10–15 segundos</strong> após criar; a lista se renova sozinha.
+      </div>
+      <div class="toolbar-row">
+        <div class="grow field" style="margin-bottom:0">
+          <label for="listFilter">O que mostrar na tabela</label>
+          <select id="listFilter" aria-describedby="listFilter-hint">
+            <option value="all">Todas as tarefas (sem filtro)</option>
+            <optgroup label="Filtrar por status">
+              <option value="status:PENDING">Só aguardando fila (PENDING)</option>
+              <option value="status:PROCESSING">Só em processamento (PROCESSING)</option>
+              <option value="status:COMPLETED">Só concluídas (COMPLETED)</option>
+              <option value="status:FAILED">Só com falha (FAILED)</option>
+              <option value="status:RETRYING">Só marcadas para repetir (RETRYING)</option>
+            </optgroup>
+            <optgroup label="Filtrar por tipo">
+              <option value="type:SEND_EMAIL">Tipo: SEND_EMAIL</option>
+              <option value="type:GENERATE_REPORT">Tipo: GENERATE_REPORT</option>
+              <option value="type:PROCESS_FILE">Tipo: PROCESS_FILE</option>
+              <option value="type:SYNC_DATA">Tipo: SYNC_DATA</option>
+            </optgroup>
+          </select>
+          <p id="listFilter-hint" class="hint">Um único filtro por vez — evita confusão entre status e tipo.</p>
+        </div>
+        <button type="button" class="btn-secondary" id="btnRefresh">Atualizar lista agora</button>
+      </div>
+
+      <div class="status-row">
+        <span><strong>Atualização automática</strong> — esta lista consulta a API a <strong>cada 5 segundos</strong>.</span>
+        <span id="lastRefresh"></span>
+      </div>
+
+      <div class="legend" role="note" aria-label="Significado dos status">
+        <strong style="color:var(--text);margin-right:0.25rem">Status:</strong>
+        <span><span class="badge st-PENDING">PENDING</span> na fila</span>
+        <span><span class="badge st-PROCESSING">PROCESSING</span> rodando</span>
+        <span><span class="badge st-COMPLETED">COMPLETED</span> ok</span>
+        <span><span class="badge st-FAILED">FAILED</span> erro</span>
+        <span><span class="badge st-RETRYING">RETRYING</span> vai tentar de novo</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">ID <span class="mono" style="font-weight:400;text-transform:none;letter-spacing:0">(passe o mouse)</span></th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Status</th>
+              <th scope="col">Tentativas</th>
+              <th scope="col">Atualizado</th>
+              <th scope="col">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <p id="emptyMsg" class="empty" style="display:none">Nenhuma tarefa nesta visualização. Crie uma em <strong>A</strong> ou troque o filtro acima.</p>
+      <p class="hint" style="margin:0.75rem 0 0">
+        <strong>Repetir</strong> só aparece em FAILED com tentativas restantes.
+        <strong>Excluir</strong> fica oculto em PROCESSING.
+      </p>
+    </section>
+
+    <details class="advanced">
+      <summary>Avançado: outro endereço da API</summary>
+      <p class="hint" style="margin:0 0 0.75rem">
+        Normalmente deixe vazio: usa o mesmo site que abriu esta página. Preencha só se a API estiver em outro host (exige CORS no backend).
+      </p>
+      <label for="baseUrl">URL base (ex.: https://meu-servidor:8080)</label>
+      <input type="text" id="baseUrl" placeholder="vazio = esta página" autocomplete="off" />
+      <div class="actions">
+        <button type="button" class="btn-ghost" id="btnSaveBase">Guardar no navegador</button>
+      </div>
+    </details>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const LS_BASE = "taskqueue.apiBase";
+    const tbody = document.getElementById("tbody");
+    const emptyMsg = document.getElementById("emptyMsg");
+    const toastEl = document.getElementById("toast");
+
+    function base() {
+      const raw = document.getElementById("baseUrl").value.trim();
+      if (raw) return raw.replace(/\/$/, "");
+      return window.location.origin;
+    }
+
+    function loadSavedBase() {
+      try {
+        const v = localStorage.getItem(LS_BASE);
+        if (v) document.getElementById("baseUrl").value = v;
+      } catch (_) {}
+    }
+
+    function toast(msg, kind) {
+      toastEl.textContent = msg;
+      toastEl.className = "show " + (kind === "error" ? "error" : "ok");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { toastEl.className = ""; }, 4500);
+    }
+
+    async function parseResponse(res) {
+      if (res.status === 204) {
+        return { res, json: { success: true, data: null } };
+      }
+      const text = await res.text();
+      let json = {};
+      try {
+        json = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(text || "Resposta inválida");
+      }
+      return { res, json };
+    }
+
+    async function api(path, opts = {}) {
+      const url = base() + path;
+      const fetchOpts = {
+        ...opts,
+        headers: { Accept: "application/json", ...(opts.headers || {}) },
+      };
+      if (opts.body && !fetchOpts.headers["Content-Type"]) {
+        fetchOpts.headers["Content-Type"] = "application/json";
+      }
+      const raw = await fetch(url, fetchOpts);
+      const { res, json } = await parseResponse(raw);
+      if (!json.success) {
+        const err = json.error || {};
+        let msg = err.message || "Erro na API";
+        if (err.details && err.details.length) {
+          msg += " — " + err.details.map((d) => d.field + ": " + d.message).join("; ");
+        }
+        const e = new Error(msg);
+        e.code = err.code;
+        throw e;
+      }
+      if (!res.ok) {
+        throw new Error(json.error?.message || "HTTP " + res.status);
+      }
+      return json.data;
+    }
+
+    function listFilterPath() {
+      const v = document.getElementById("listFilter").value;
+      if (v === "all") return "/api/tasks";
+      const idx = v.indexOf(":");
+      if (idx < 1) return "/api/tasks";
+      const kind = v.slice(0, idx);
+      const raw = v.slice(idx + 1);
+      if (kind === "status") return "/api/tasks/status/" + encodeURIComponent(raw);
+      if (kind === "type") return "/api/tasks/type/" + encodeURIComponent(raw);
+      return "/api/tasks";
+    }
+
+    function statusBadge(st) {
+      return '<span class="badge st-' + st + '">' + escapeHtml(st) + "</span>";
+    }
+
+    function shortId(id) {
+      if (!id || id.length < 12) return id;
+      return id.slice(0, 8) + "…";
+    }
+
+    function renderRows(list) {
+      tbody.innerHTML = "";
+      if (!list || !list.length) {
+        emptyMsg.style.display = "block";
+        return;
+      }
+      emptyMsg.style.display = "none";
+      for (const t of list) {
+        const tr = document.createElement("tr");
+        const canRetry = t.status === "FAILED" && t.attempts < t.maxAttempts;
+        const canDelete = t.status !== "PROCESSING";
+        let actionsHtml = "";
+        if (canRetry) {
+          actionsHtml +=
+            '<button type="button" class="btn-ghost btn-small" data-retry="' +
+            escapeHtml(t.id) +
+            '">Repetir</button> ';
+        }
+        if (canDelete) {
+          actionsHtml +=
+            '<button type="button" class="btn-danger btn-small" data-del="' +
+            escapeHtml(t.id) +
+            '">Excluir</button>';
+        }
+        if (!actionsHtml && t.status === "PROCESSING") {
+          actionsHtml =
+            '<span class="action-hint">Processando… não dá para excluir agora.</span>';
+        }
+        tr.innerHTML =
+          '<td class="mono" title="' +
+          escapeHtml(t.id) +
+          '">' +
+          escapeHtml(shortId(t.id)) +
+          "</td>" +
+          "<td>" +
+          escapeHtml(t.type) +
+          "</td>" +
+          "<td>" +
+          statusBadge(t.status) +
+          "</td>" +
+          "<td>" +
+          t.attempts +
+          " de " +
+          t.maxAttempts +
+          "</td>" +
+          "<td class=\"mono\">" +
+          escapeHtml(fmtTime(t.updatedAt)) +
+          "</td>" +
+          '<td class="cell-actions">' +
+          actionsHtml +
+          "</td>";
+        tbody.appendChild(tr);
+      }
+      tbody.querySelectorAll("[data-retry]").forEach((b) => {
+        b.addEventListener("click", () => doRetry(b.getAttribute("data-retry")));
+      });
+      tbody.querySelectorAll("[data-del]").forEach((b) => {
+        b.addEventListener("click", () => doDelete(b.getAttribute("data-del")));
+      });
+    }
+
+    function escapeHtml(s) {
+      if (s == null) return "";
+      const d = document.createElement("div");
+      d.textContent = s;
+      return d.innerHTML;
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return "—";
+      try {
+        return new Date(iso).toLocaleString("pt-BR");
+      } catch {
+        return iso;
+      }
+    }
+
+    let autoTimer = null;
+
+    function touchLastRefresh() {
+      const el = document.getElementById("lastRefresh");
+      if (el) {
+        el.textContent = "Última leitura da API: " + new Date().toLocaleTimeString("pt-BR");
+      }
+    }
+
+    function startListPolling() {
+      if (autoTimer) clearInterval(autoTimer);
+      autoTimer = setInterval(() => refreshList({ silent: true }), 5000);
+    }
+
+    async function refreshList(options = {}) {
+      try {
+        const data = await api(listFilterPath());
+        renderRows(Array.isArray(data) ? data : []);
+        touchLastRefresh();
+        if (!options.silent) toast("Lista atualizada.", "ok");
+      } catch (e) {
+        toast(e.message, "error");
+        tbody.innerHTML = "";
+        emptyMsg.style.display = "block";
+      }
+    }
+
+    async function doCreate() {
+      const type = document.getElementById("type").value;
+      let payload;
+      try {
+        payload = JSON.parse(document.getElementById("payload").value);
+      } catch {
+        toast("O payload precisa ser JSON válido.", "error");
+        return;
+      }
+      try {
+        await api("/api/tasks", {
+          method: "POST",
+          body: JSON.stringify({ type, payload }),
+        });
+        toast("Tarefa criada. Ela começa como PENDING.", "ok");
+        document.getElementById("listFilter").value = "all";
+        await refreshList({ silent: true });
+      } catch (e) {
+        toast(e.message, "error");
+      }
+    }
+
+    async function doRetry(id) {
+      try {
+        await api("/api/tasks/" + encodeURIComponent(id) + "/retry", { method: "POST" });
+        toast("Reprocessamento solicitado.", "ok");
+        await refreshList({ silent: true });
+      } catch (e) {
+        toast(e.message, "error");
+      }
+    }
+
+    async function doDelete(id) {
+      if (!confirm("Excluir esta tarefa do banco?")) return;
+      try {
+        await api("/api/tasks/" + encodeURIComponent(id), { method: "DELETE" });
+        toast("Tarefa removida.", "ok");
+        await refreshList({ silent: true });
+      } catch (e) {
+        toast(e.message, "error");
+      }
+    }
+
+    document.getElementById("btnCreate").addEventListener("click", doCreate);
+    document.getElementById("btnRefresh").addEventListener("click", refreshList);
+    document.getElementById("listFilter").addEventListener("change", () => refreshList({ silent: true }));
+    document.getElementById("btnSaveBase").addEventListener("click", () => {
+      try {
+        localStorage.setItem(LS_BASE, document.getElementById("baseUrl").value.trim());
+        toast("Preferência de URL guardada.", "ok");
+      } catch {
+        toast("Não foi possível guardar.", "error");
+      }
+    });
+
+    loadSavedBase();
+    refreshList({ silent: true });
+    startListPolling();
+  </script>
+</body>
+</html>
