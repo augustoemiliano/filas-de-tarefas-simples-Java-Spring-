@@ -1,239 +1,241 @@
 # Fila de tarefas simples (Java & Spring Boot)
 
-API REST que **enfileira tarefas**, persiste em **PostgreSQL** e as **processa em background** (worker com agendamento), simulando sucesso ou falha. Projeto pensado para **portfólio**: camadas bem separadas, validação, tratamento global de erros, OpenAPI, Docker Compose e painel web para testes.
+[![CI](https://github.com/augustoemiliano/filas-de-tarefas-simples-Java-Spring-/actions/workflows/ci.yml/badge.svg)](https://github.com/augustoemiliano/filas-de-tarefas-simples-Java-Spring-/actions/workflows/ci.yml)
 
-**Repositório sugerido no GitHub:** `filas-de-tarefas-simples` · **Pasta do projeto / artefato Maven:** `simple-task-queue-api`.
+API REST de **fila de tarefas** com persistência em **PostgreSQL** e **processamento simulado em background**. Um cliente cria tarefas (enviar e-mail, gerar relatório etc.), um worker agendado as retira da fila, "executa" cada uma (espera de alguns segundos com sucesso ou falha aleatória) e grava o resultado. Tarefas que falharam podem ser reprocessadas até um limite de tentativas.
 
----
+Nada é executado de verdade (nenhum e-mail é enviado): o objetivo é demonstrar o padrão de fila com banco relacional, a concorrência entre workers, a validação, o tratamento de erros e a documentação da API.
 
-## Índice
+**Destaques**
 
-1. [O que este projeto faz](#1-o-que-este-projeto-faz)
-2. [Stack tecnológica](#2-stack-tecnológica)
-3. [Pré-requisitos (o que instalar)](#3-pré-requisitos-o-que-instalar)
-4. [Instalação e execução — passo a passo](#4-instalação-e-execução--passo-a-passo)
-5. [Como saber se está funcionando](#5-como-saber-se-está-funcionando)
-6. [Configuração (variáveis e fila)](#6-configuração-variáveis-e-fila)
-7. [API REST — resumo](#7-api-rest--resumo)
-8. [Painel web, Swagger e exemplos cURL](#8-painel-web-swagger-e-exemplos-curl)
-9. [Arquitetura e fluxo da fila](#9-arquitetura-e-fluxo-da-fila)
-10. [Status e tipos de tarefa](#10-status-e-tipos-de-tarefa)
-11. [Estrutura de pastas](#11-estrutura-de-pastas)
-12. [Segurança e boas práticas](#12-segurança-e-boas-práticas)
-13. [Solução de problemas](#13-solução-de-problemas)
-14. [Melhorias futuras e licença](#14-melhorias-futuras-e-licença)
+- Código em camadas (controller → service → repository), DTOs na API e entidades só na persistência.
+- Reserva de tarefas **segura para concorrência**: cada tarefa é entregue a um único worker, mesmo com várias threads ou várias instâncias da aplicação.
+- Recuperação de tarefas "presas" em `PROCESSING` (por exemplo, quando a aplicação cai no meio do processamento).
+- Validação com Bean Validation e **tratamento global de erros** com resposta padronizada.
+- Documentação **OpenAPI/Swagger**.
+- **Docker Compose** sobe banco + aplicação containerizada.
+- Testes unitários e de integração e CI no GitHub Actions.
+- Painel web simples em `/` para testar a API sem Postman.
 
 ---
 
-## 1. O que este projeto faz
+## Sumário
 
-| Para quem vê | Comportamento |
-|--------------|----------------|
-| **Cliente da API** | Envia tarefas (`POST`), consulta, filtra por status/tipo, pede **retry** em falhas ou **exclui** tarefas (com regras). |
-| **Sistema** | Salva tarefas como **PENDING**, um **worker** periódico reserva lotes, marca **PROCESSING**, simula delay (2–5 s) e finaliza em **COMPLETED** ou **FAILED**. |
-| **Você (desenvolvedor)** | Código em camadas (controller → service → repository), DTOs na API, entidades só na persistência, documentação Swagger e `.env` para segredos. |
-
-Não há envio real de e-mail nem processamento de arquivos: tudo é **simulado** com logs controlados, adequado para demonstrar o padrão de fila sem integrações externas pesadas.
+1. [Stack](#stack)
+2. [Arquitetura em camadas](#arquitetura-em-camadas)
+3. [Ciclo de vida da tarefa](#ciclo-de-vida-da-tarefa)
+4. [Como rodar](#como-rodar)
+5. [Endpoints](#endpoints)
+6. [Formato de resposta e erros](#formato-de-resposta-e-erros)
+7. [Configuração](#configuração)
+8. [Testes e CI](#testes-e-ci)
+9. [Estrutura de pastas](#estrutura-de-pastas)
+10. [Limitações e próximos passos](#limitações-e-próximos-passos)
 
 ---
 
-## 2. Stack tecnológica
+## Stack
 
 | Camada | Tecnologia |
 |--------|------------|
-| Linguagem | **Java 21** (bytecode; roda em JDK 21 ou superior, ex.: 25) |
-| Framework | **Spring Boot 3.3** |
-| API | Spring Web (REST) |
-| Persistência | Spring Data **JPA**, **Hibernate** |
-| Banco | **PostgreSQL** 16 (via Docker Compose) |
-| Validação | Jakarta Bean Validation |
-| Código | Sem Lombok (menos surpresas em JDK muito novo) |
-| Documentação | **Springdoc OpenAPI** (Swagger UI) |
-| Build | **Maven** + **Maven Wrapper** (`./mvnw`) |
-| Ambiente local | **Docker Compose** (PostgreSQL) |
-| Front de teste | `static/index.html` servido pela própria aplicação |
+| Linguagem | Java 21 |
+| Framework | Spring Boot 3.3 (Web, Data JPA, Validation, Scheduling) |
+| Banco | PostgreSQL 16 (H2 em memória no profile `dev` e nos testes) |
+| ORM | Hibernate 6 |
+| Documentação | springdoc-openapi (Swagger UI) |
+| Testes | JUnit 5, Mockito, Spring MockMvc, AssertJ |
+| Build | Maven (com Maven Wrapper) |
+| Infra | Docker (multi-stage) e Docker Compose |
+| CI | GitHub Actions |
 
 ---
 
-## 3. Pré-requisitos (o que instalar)
+## Arquitetura em camadas
 
-Antes de começar, você precisa de:
+```text
+HTTP ──► controller ──► service ──► repository ──► PostgreSQL
+              │             ▲
+              │             │
+         exception     scheduler (@Scheduled)
+     (erros globais)   dispara o ciclo da fila
+```
 
-1. **Git** — para clonar o repositório (se ainda não tiver o código).
-2. **Docker** e **Docker Compose** — para subir o PostgreSQL sem instalar o banco na máquina.
-3. **JDK 21 ou superior** com **`javac`** (compilador), não só o runtime `java`.
-   - Em **Fedora/RHEL**: o pacote `java-*-openjdk` costuma ser só runtime; instale **`*-openjdk-devel`** (ex.: `java-21-openjdk-devel` ou `java-25-openjdk-devel`).
-   - Confira: `java -version` **e** `javac -version` devem funcionar.
-4. **(Opcional)** Maven instalado (`mvn`). Se não quiser instalar, use **`./mvnw`** que já vem no projeto.
+| Camada | Pacote | Responsabilidade |
+|--------|--------|------------------|
+| HTTP | `controller` | Rotas REST, códigos HTTP, `@Valid` |
+| Regras de negócio | `service.TaskService` | CRUD, regras de retry/exclusão, reserva atômica do lote, recuperação de tarefas presas |
+| Orquestração | `service.TaskProcessorService` | Um ciclo da fila: recupera presas → reserva lote → processa em paralelo no pool de threads |
+| Simulação | `service.TaskProcessingWorker` | Espera simulada e resultado (sucesso/falha) de uma tarefa |
+| Agendamento | `scheduler.TaskQueuePollScheduler` | Só dispara o ciclo (`@Scheduled` com *fixed delay*) |
+| Persistência | `repository`, `entity` | Spring Data JPA; consultas de reserva e finalização |
+| Contratos | `dto`, `mapper`, `validation` | DTOs de entrada/saída, conversão e validação customizada do payload |
+| Transversal | `config`, `exception` | OpenAPI, pool de threads, propriedades da fila, handler global de erros |
 
-**Porta 5432** no computador deve estar livre para o container do Postgres (ou ajuste o mapeamento no `docker-compose.yml` e o `.env`).
+### Concorrência no processamento
+
+O ponto delicado de uma fila em banco é garantir que **duas threads (ou duas instâncias) não peguem a mesma tarefa**. Aqui isso é feito assim:
+
+1. O worker lê os IDs candidatos (`PENDING`/`RETRYING`, mais antigos primeiro).
+2. Para cada ID, executa um **UPDATE condicional e atômico**:
+   `UPDATE tasks SET status = 'PROCESSING', attempts = attempts + 1 ... WHERE id = ? AND status IN ('PENDING','RETRYING')`.
+   O banco serializa UPDATEs concorrentes na mesma linha. Só um worker recebe "1 linha afetada"; os outros recebem 0 e ignoram a tarefa.
+3. A espera simulada roda **fora de transação**, sem segurar conexão nem lock.
+4. A finalização também é condicional (`WHERE status = 'PROCESSING'`), então o worker não sobrescreve uma tarefa que mudou de estado no meio do caminho.
+5. A entidade tem `@Version` (lock otimista). Se o cliente tentar excluir ou reprocessar uma tarefa que o worker acabou de reservar, a operação falha com **409** em vez de corromper o estado.
+6. Tarefas que ficam em `PROCESSING` além de `processing-timeout-ms` (a app caiu, por exemplo) são marcadas como `FAILED` no início do ciclo seguinte e podem ser reprocessadas.
+
+Há um teste de integração que dispara 6 threads disputando 40 tarefas e verifica que nenhuma é reservada duas vezes.
 
 ---
 
-## 4. Instalação e execução — passo a passo
+## Ciclo de vida da tarefa
 
-Siga na ordem. Os caminhos assumem que você está na pasta **`simple-task-queue-api`** (raiz do `pom.xml`).
-
-### Passo 1 — Clonar ou copiar o projeto
-
-```bash
-git clone <url-do-seu-repositorio> filas-de-tarefas-simples
-cd filas-de-tarefas-simples/simple-task-queue-api
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: POST /api/tasks
+    PENDING --> PROCESSING: worker reserva (attempts + 1)
+    RETRYING --> PROCESSING: worker reserva (attempts + 1)
+    PROCESSING --> COMPLETED: simulação OK
+    PROCESSING --> FAILED: simulação falhou ou tempo limite excedido
+    FAILED --> RETRYING: POST /api/tasks/{id}/retry (se attempts < maxAttempts)
+    COMPLETED --> [*]
 ```
 
-*(Se o repositório já for só esta pasta, `cd` direto nela.)*
+| Status | Significado |
+|--------|-------------|
+| `PENDING` | Criada, aguardando o worker |
+| `PROCESSING` | Reservada por um worker; simulação em andamento |
+| `COMPLETED` | Concluída com sucesso (`processedAt` preenchido) |
+| `FAILED` | Falhou (`errorMessage` explica o motivo) |
+| `RETRYING` | Reprocessamento pedido; volta para a fila no próximo ciclo |
 
-### Passo 2 — Configurar variáveis de ambiente
+Regras:
 
-```bash
-cp .env.example .env
-```
+- Cada reserva incrementa `attempts`. Com `maxAttempts = 3`, uma tarefa roda no máximo 3 vezes.
+- O retry é **manual** e só vale para `FAILED` com `attempts < maxAttempts`; caso contrário, a API retorna **409**.
+- Não é possível excluir uma tarefa em `PROCESSING` (**409**).
 
-Edite `.env` se quiser outra senha ou porta. O conteúdo típico é:
+Tipos aceitos (`type`): `SEND_EMAIL`, `GENERATE_REPORT`, `PROCESS_FILE`, `SYNC_DATA`, todos simulados.
 
-```env
-SERVER_PORT=8080
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=taskqueue
-DB_USER=postgres
-DB_PASSWORD=postgres
-```
+---
 
-> **Importante:** o Spring Boot **não lê o arquivo `.env` sozinho**. No terminal **bash**, na mesma sessão em que vai subir a API:
+## Como rodar
 
-```bash
-set -a && source .env && set +a
-```
-
-Em outras ferramentas, exporte as mesmas variáveis na IDE, em um script de inicialização ou use um mecanismo do seu ambiente (ex.: systemd, Docker só para o app, etc.).
-
-### Passo 3 — Subir o PostgreSQL com Docker
+Pré-requisito: **JDK 21+** (para rodar localmente) ou **Docker** (para rodar tudo em containers).
 
 ```bash
-docker compose up -d
+git clone https://github.com/augustoemiliano/filas-de-tarefas-simples-Java-Spring-.git
+cd filas-de-tarefas-simples-Java-Spring-
 ```
 
-Aguarde o container ficar saudável. Isso cria o banco `taskqueue` com o usuário/senha do `.env` (ou padrões do compose).
-
-**Conflito de porta 5432:** se algo já usa 5432, altere no `docker-compose.yml` o mapeamento (ex.: `"5433:5432"`) e no `.env` use `DB_PORT=5433`.
-
-**Fedora + SELinux:** se volumes com Docker falharem, consulte a documentação de volumes com label `:Z` para o diretório do projeto.
-
-### Passo 4 — Garantir JDK e `JAVA_HOME` (se `./mvnw` reclamar)
-
-Exemplo **Fedora** com Java 25:
+### Opção 1: Docker Compose (PostgreSQL + aplicação)
 
 ```bash
-sudo dnf install java-25-openjdk-devel
-unset JAVA_HOME
-export JAVA_HOME=/usr/lib/jvm/java-25-openjdk
-export PATH="$JAVA_HOME/bin:$PATH"
-javac -version
+docker compose up --build
 ```
 
-Ou com **Java 21 LTS**:
+A imagem da aplicação é construída pelo `Dockerfile` (multi-stage: Maven + JRE 21) e só sobe depois que o PostgreSQL passa no healthcheck. Para usar outras credenciais ou portas, copie `.env.example` para `.env` e edite (o Compose lê o `.env` automaticamente).
+
+Para parar: `docker compose down` (acrescente `-v` para apagar também os dados do banco).
+
+### Opção 2: local, sem Docker (profile `dev` com H2 em memória)
+
+O jeito mais rápido de experimentar: não precisa de banco instalado. Os dados somem ao parar a aplicação.
 
 ```bash
-sudo dnf install java-21-openjdk-devel
-export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
-export PATH="$JAVA_HOME/bin:$PATH"
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-Se `JAVA_HOME` apontar só para JRE (sem `javac`), o `mvnw` falha. **Não** deixe `JAVA_HOME` vazio no `.env`; ou exporte no shell ou use um caminho completo do JDK.
+No Windows: `mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=dev`
 
-### Passo 5 — Executar a aplicação
+### Opção 3: local com PostgreSQL
 
-Com o `.env` já exportado no mesmo terminal:
+Suba só o banco com o Compose e rode a API pelo Maven:
 
 ```bash
-chmod +x ./mvnw   # se necessário no Linux
+docker compose up -d postgres
 ./mvnw spring-boot:run
 ```
 
-Alternativa sem permissão de execução:
+A aplicação usa `localhost:5432`, banco `taskqueue`, usuário/senha `postgres` por padrão. Para mudar, exporte as variáveis de [Configuração](#configuração) (o Spring não lê o arquivo `.env` sozinho; no bash: `set -a && source .env && set +a`).
 
-```bash
-bash ./mvnw spring-boot:run
-```
+### Endereços
 
-Com Maven global:
+| O quê | URL |
+|-------|-----|
+| Painel de testes | http://localhost:8080/ |
+| Swagger UI | http://localhost:8080/swagger-ui.html |
+| OpenAPI (JSON) | http://localhost:8080/v3/api-docs |
 
-```bash
-mvn spring-boot:run
-```
-
-**Perfil opcional** (SQL formatado no log, para depuração):
-
-```bash
-./mvnw spring-boot:run -Dspring-boot.run.arguments=--spring.profiles.active=dev
-```
-
-A API sobe em **`http://localhost:8080`** (ou na porta `SERVER_PORT`).
+Crie uma tarefa e aguarde alguns segundos: o worker roda a cada 10 s (5 s no profile `dev`) e cada tarefa leva de 2 a 5 s.
 
 ---
 
-## 5. Como saber se está funcionando
+## Endpoints
 
-1. **Logs** — deve aparecer algo como `Started TaskQueueApplication` e conexão com Hikari/Postgres sem erro.
-2. **Navegador** — abra [http://localhost:8080/](http://localhost:8080/): o painel de testes deve carregar.
-3. **Swagger** — [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html).
-4. **Criar uma tarefa** no painel e aguardar **~10–20 segundos**: o status deve sair de **PENDING** (worker ~10 s + simulação 2–5 s). O painel atualiza a lista **automaticamente a cada 5 segundos**.
+Base: `/api/tasks`
 
----
+| Método | Caminho | Descrição | Sucesso | Erros |
+|--------|---------|-----------|---------|-------|
+| `POST` | `/api/tasks` | Cria tarefa (`PENDING`) | 201 | 400 |
+| `GET` | `/api/tasks` | Lista todas (mais recentes primeiro) | 200 | |
+| `GET` | `/api/tasks/{id}` | Busca por ID | 200 | 400, 404 |
+| `GET` | `/api/tasks/status/{status}` | Filtra por status | 200 | 400 |
+| `GET` | `/api/tasks/type/{type}` | Filtra por tipo | 200 | 400 |
+| `POST` | `/api/tasks/{id}/retry` | Pede reprocessamento (`FAILED` → `RETRYING`) | 200 | 404, 409 |
+| `DELETE` | `/api/tasks/{id}` | Exclui (não permitido em `PROCESSING`) | 204 | 404, 409 |
 
-## 6. Configuração (variáveis e fila)
+### Criar tarefa
 
-### Variáveis de ambiente principais
+O `payload` precisa ser um **objeto JSON** (até 10.000 caracteres).
 
-| Variável | Função | Exemplo |
-|----------|--------|---------|
-| `SERVER_PORT` | Porta HTTP da API | `8080` |
-| `DB_HOST` | Host do PostgreSQL | `localhost` |
-| `DB_PORT` | Porta do PostgreSQL | `5432` |
-| `DB_NAME` | Nome do banco | `taskqueue` |
-| `DB_USER` | Usuário | `postgres` |
-| `DB_PASSWORD` | Senha | `postgres` |
-| `SQL_SHOW` | Exibir SQL Hibernate no log (`true`/`false`) | `false` |
-| `SQL_FORMAT` | Formatar SQL no log (`true`/`false`) | `false` |
-
-### Comportamento da fila (`application.yml`)
-
-| Propriedade | Significado | Padrão (exemplo) |
-|-------------|-------------|-------------------|
-| `task.queue.scheduler-interval-ms` | Intervalo entre **ciclos** do worker (*fixed delay*: após terminar o ciclo anterior) | `10000` |
-| `task.queue.max-batch-size` | Máximo de tarefas reservadas por ciclo | `5` |
-| `task.queue.processing-delay-min-ms` / `max-ms` | Delay simulado por tarefa | `2000` – `5000` |
-| `task.queue.success-probability` | Probabilidade de sucesso na simulação (0–1) | `0.65` |
-
----
-
-## 7. API REST — resumo
-
-**Base:** `/api/tasks`
-
-| Método | Caminho | Descrição |
-|--------|---------|-----------|
-| `POST` | `/api/tasks` | Cria tarefa (`PENDING`, `attempts=0`, `maxAttempts=3`) |
-| `GET` | `/api/tasks` | Lista todas (ordem por criação) |
-| `GET` | `/api/tasks/{id}` | Busca por UUID |
-| `GET` | `/api/tasks/status/{status}` | Filtra por status |
-| `GET` | `/api/tasks/type/{type}` | Filtra por tipo |
-| `POST` | `/api/tasks/{id}/retry` | Retry (só `FAILED`, `attempts < maxAttempts`) |
-| `DELETE` | `/api/tasks/{id}` | Exclui (não permitido em `PROCESSING`) |
-
-### Corpo padronizado
-
-**Sucesso:**
+```bash
+curl -s -X POST http://localhost:8080/api/tasks \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "SEND_EMAIL",
+    "payload": { "to": "cliente@email.com", "subject": "Bem-vindo" }
+  }'
+```
 
 ```json
 {
   "success": true,
-  "data": { }
+  "data": {
+    "id": "6f1c2a9e-8f0b-4a51-9a3e-2b7d4c1e9f10",
+    "type": "SEND_EMAIL",
+    "payload": { "to": "cliente@email.com", "subject": "Bem-vindo" },
+    "status": "PENDING",
+    "attempts": 0,
+    "maxAttempts": 3,
+    "errorMessage": null,
+    "createdAt": "2026-11-02T13:59:55.549Z",
+    "updatedAt": "2026-11-02T13:59:55.549Z",
+    "processedAt": null
+  }
 }
 ```
 
-**Erro:**
+### Consultar
+
+```bash
+curl -s http://localhost:8080/api/tasks/6f1c2a9e-8f0b-4a51-9a3e-2b7d4c1e9f10
+curl -s http://localhost:8080/api/tasks/status/FAILED
+curl -s http://localhost:8080/api/tasks/type/SEND_EMAIL
+```
+
+### Reprocessar e excluir
+
+```bash
+curl -s -X POST http://localhost:8080/api/tasks/6f1c2a9e-8f0b-4a51-9a3e-2b7d4c1e9f10/retry
+curl -s -X DELETE -i http://localhost:8080/api/tasks/6f1c2a9e-8f0b-4a51-9a3e-2b7d4c1e9f10
+```
+
+---
+
+## Formato de resposta e erros
+
+Toda resposta (exceto o 204 do DELETE) segue o mesmo envelope: `success` + `data` ou `error`. Os erros são tratados em `GlobalExceptionHandler` e nunca expõem stack trace.
 
 ```json
 {
@@ -242,164 +244,115 @@ A API sobe em **`http://localhost:8080`** (ou na porta `SERVER_PORT`).
     "code": "VALIDATION_ERROR",
     "message": "Existem campos inválidos na requisição.",
     "details": [
-      { "field": "type", "message": "O tipo da tarefa é obrigatório." }
+      { "field": "type", "message": "O tipo da tarefa é obrigatório." },
+      { "field": "payload", "message": "O payload deve ser um objeto JSON." }
     ]
   }
 }
 ```
 
-**HTTP:** `201` criação, `200` consultas/retry, `204` exclusão, `400` validação, `404` não encontrado, `409` regra de negócio, `500` erro interno (sem stack trace na resposta).
+| HTTP | `code` | Quando |
+|------|--------|--------|
+| 400 | `VALIDATION_ERROR` | Campo obrigatório ausente, payload que não é objeto ou que é grande demais |
+| 400 | `BAD_REQUEST` | JSON malformado, `type`/`status` inválido (a mensagem lista os valores aceitos), ID que não é UUID |
+| 404 | `NOT_FOUND` | Tarefa ou rota inexistente |
+| 405 | `METHOD_NOT_ALLOWED` | Método HTTP não suportado |
+| 409 | `CONFLICT` | Regra de negócio (retry/exclusão não permitidos) ou alteração concorrente |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | `Content-Type` diferente de `application/json` |
+| 500 | `INTERNAL_ERROR` | Erro inesperado (detalhes só no log) |
 
 ---
 
-## 8. Painel web, Swagger e exemplos cURL
+## Configuração
 
-### Painel web
+Variáveis de ambiente:
 
-- **URL:** [http://localhost:8080/](http://localhost:8080/)  
-- Criar tarefa (tipo + JSON), filtrar lista, **Repetir** / **Excluir**, links para Swagger.  
-- A tabela **atualiza sozinha a cada 5 s**; o botão “Atualizar lista agora” força imediatamente.
+| Variável | Padrão | Função |
+|----------|--------|--------|
+| `SERVER_PORT` | `8080` | Porta HTTP |
+| `DB_HOST` | `localhost` | Host do PostgreSQL |
+| `DB_PORT` | `5432` | Porta do PostgreSQL |
+| `DB_NAME` | `taskqueue` | Nome do banco |
+| `DB_USER` | `postgres` | Usuário |
+| `DB_PASSWORD` | `postgres` | Senha |
+| `SQL_SHOW` / `SQL_FORMAT` | `false` | Loga o SQL do Hibernate |
+| `TASK_SCHEDULER_ENABLED` | `true` | Liga/desliga o worker agendado |
 
-### Swagger
+Comportamento da fila (`application.yml`, prefixo `task.queue`, validado na inicialização):
 
-- UI: [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)  
-- OpenAPI JSON: [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs)
+| Propriedade | Padrão | Significado |
+|-------------|--------|-------------|
+| `scheduler-interval-ms` | `10000` | Intervalo entre ciclos (*fixed delay*: conta a partir do fim do ciclo anterior) |
+| `max-batch-size` | `5` | Máximo de tarefas reservadas por ciclo |
+| `worker-threads` | `2` | Threads que processam o lote em paralelo |
+| `max-attempts` | `3` | Tentativas por tarefa (valor gravado na criação) |
+| `processing-delay-min-ms` / `processing-delay-max-ms` | `2000` / `5000` | Duração simulada de cada tarefa |
+| `processing-timeout-ms` | `60000` | Depois disso, uma tarefa em `PROCESSING` é considerada presa e vira `FAILED` (deve ser maior que o delay máximo) |
+| `success-probability` | `0.65` | Probabilidade de sucesso da simulação (0 a 1) |
 
-### cURL — criar tarefa
+Profiles:
+
+- **padrão**: PostgreSQL via variáveis acima.
+- **`dev`**: H2 em memória (modo PostgreSQL), ciclo a cada 5 s. Não precisa de Docker.
+- **`test`** (usado pelos testes): H2, worker agendado desligado, sem delay e sucesso garantido, para testes determinísticos.
+
+---
+
+## Testes e CI
 
 ```bash
-curl -s -X POST http://localhost:8080/api/tasks \
-  -H "Content-Type: application/json" \
-  -d '{
-    "type": "SEND_EMAIL",
-    "payload": {
-      "to": "cliente@email.com",
-      "subject": "Bem-vindo",
-      "message": "Cadastro recebido com sucesso."
-    }
-  }'
+./mvnw verify
 ```
 
-### cURL — listar pendentes
+São 43 testes, todos rodando com H2 (sem Docker):
 
-```bash
-curl -s http://localhost:8080/api/tasks/status/PENDING
-```
+| Tipo | Classe | O que cobre |
+|------|--------|-------------|
+| Unitário | `TaskServiceTest` | Criação, regras de retry/exclusão, reserva parcial do lote |
+| Unitário | `TaskProcessingWorkerTest` | Sucesso, falha, tarefa que mudou de estado ou foi excluída |
+| Unitário | `TaskProcessorServiceTest` | Ordem do ciclo, falha isolada por tarefa |
+| Controller | `TaskControllerTest` (`@WebMvcTest`) | Validação, códigos HTTP, envelope de erro (400/404/405/409/415/500) |
+| Integração | `TaskQueueIntegrationTest` | Fluxo completo via HTTP, tamanho do lote, **reserva concorrente sem duplicidade**, recuperação de tarefas presas, lock otimista, OpenAPI |
+| Integração | `TaskRetryLifecycleIntegrationTest` | FAILED → retry → ... até esgotar as tentativas |
 
-### cURL — retry
-
-```bash
-curl -s -X POST http://localhost:8080/api/tasks/COLE-O-UUID-AQUI/retry
-```
+O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda `./mvnw -B verify` e valida o build da imagem Docker a cada push/PR.
 
 ---
 
-## 9. Arquitetura e fluxo da fila
-
-### Camadas (responsabilidade única)
-
-| Camada | Pacote | Função |
-|--------|--------|--------|
-| HTTP | `controller` | Rotas, códigos HTTP, `@Valid` |
-| Regras de negócio | `service` (`TaskService`) | CRUD, retry, *claim* do lote com lock pessimista |
-| Orquestração | `service` (`TaskProcessorService`) | Encadeia *claim* + processamento |
-| Simulação | `service` (`TaskProcessingWorker`) | Delay, sucesso/falha, transação `REQUIRES_NEW` |
-| Agendamento | `scheduler` (`TaskQueuePollScheduler`) | Só dispara o ciclo (`@Scheduled`) |
-| Dados | `repository`, `entity` | JPA |
-| Contratos | `dto`, `mapper` | Sem expor entidade na API |
-| Transversal | `config`, `exception` | OpenAPI, propriedades, erros |
-
-> O agendador **não** se chama `TaskScheduler`: esse nome colide com o bean interno do Spring Boot para `@EnableScheduling`. Por isso a classe é **`TaskQueuePollScheduler`**.
-
-### Fluxo (visão de negócio)
-
-1. Cliente chama `POST /api/tasks` → tarefa **PENDING**.  
-2. A cada ciclo (~10 s configuráveis), até **5** tarefas **PENDING** ou **RETRYING** são bloqueadas → **PROCESSING**, `attempts++`.  
-3. Para cada uma: espera simulada 2–5 s → **COMPLETED** ou **FAILED** + `processedAt` / `errorMessage`.  
-4. Se **FAILED** e ainda houver tentativas, `POST .../retry` → **RETRYING** e volta ao fluxo.
-
-```mermaid
-flowchart LR
-  A[PENDING / RETRYING] --> B[PROCESSING]
-  B --> C[COMPLETED]
-  B --> D[FAILED]
-  D -->|retry| E[RETRYING]
-  E --> B
-```
-
----
-
-## 10. Status e tipos de tarefa
-
-### Status
-
-| Status | Significado |
-|--------|-------------|
-| `PENDING` | Na fila, aguardando o worker |
-| `PROCESSING` | Sendo processada (simulação em andamento) |
-| `COMPLETED` | Concluída com sucesso |
-| `FAILED` | Falhou na última execução |
-| `RETRYING` | Usuário pediu reprocessamento; aguarda novo ciclo |
-
-### Tipos (`TaskType`)
-
-`SEND_EMAIL`, `GENERATE_REPORT`, `PROCESS_FILE`, `SYNC_DATA` — todos apenas **simulados**.
-
----
-
-## 11. Estrutura de pastas
+## Estrutura de pastas
 
 ```text
-simple-task-queue-api/
+.
+├── .github/workflows/ci.yml
 ├── src/main/java/com/portfolio/taskqueue/
-│   ├── config/
-│   ├── controller/
-│   ├── dto/
-│   ├── entity/
-│   ├── enums/
-│   ├── exception/
-│   ├── mapper/
-│   ├── repository/
-│   ├── scheduler/
-│   ├── service/
-│   └── TaskQueueApplication.java
+│   ├── config/        # OpenAPI, pool de threads, propriedades da fila
+│   ├── controller/    # TaskController
+│   ├── dto/           # ApiResponse, CreateTaskRequest, TaskResponse
+│   ├── entity/        # TaskEntity (JPA)
+│   ├── enums/         # TaskStatus, TaskType
+│   ├── exception/     # GlobalExceptionHandler e exceções de domínio
+│   ├── mapper/        # TaskMapper (entidade → DTO)
+│   ├── repository/    # TaskRepository (consultas de reserva/finalização)
+│   ├── scheduler/     # TaskQueuePollScheduler
+│   ├── service/       # TaskService, TaskProcessorService, TaskProcessingWorker
+│   └── validation/    # @JsonObjectPayload
 ├── src/main/resources/
 │   ├── application.yml
 │   ├── application-dev.yml
-│   └── static/
-│       └── index.html          # Painel em http://localhost:8080/
+│   └── static/index.html   # painel de testes
+├── src/test/...            # testes unitários e de integração
+├── Dockerfile
 ├── docker-compose.yml
 ├── .env.example
-├── .gitignore
-├── mvnw / mvnw.cmd / .mvn/wrapper/
-├── pom.xml
-└── README.md
+└── pom.xml
 ```
 
 ---
 
-## 12. Segurança e boas práticas
+## Limitações e próximos passos
 
-- Credenciais e URL do banco vêm de **variáveis de ambiente**; `.env.example` é modelo; **`.env` não deve ir ao Git**.  
-- **Não** logar payload sensível em claro.  
-- Entidades JPA **não** são retornadas na API — só DTOs.  
-- Erros tratados globalmente; cliente recebe mensagem amigável, **não** stack trace.  
-- Repositório só acesso a dados; regras no **service**.
-
----
-
-## 13. Solução de problemas
-
-| Sintoma | Causa provável | O que fazer |
-|---------|----------------|-------------|
-| Porta 5432 em uso | Outro Postgres ou Podman/`pasta` | Liberar a porta ou mudar mapeamento + `DB_PORT`. |
-| `mvn` / `mvnw` não encontrado | Maven não instalado ou não no PATH | Usar `bash ./mvnw` ou `sudo dnf install maven`. |
-| `release version 21 not supported` | JDK antigo ou só JRE | Instalar **JDK 21+** com `javac`; conferir `mvn -version`. |
-| `JAVA_HOME ... not defined correctly` | `JAVA_HOME` sem `javac` ou errado | `unset JAVA_HOME`; exportar caminho do **`-devel`**. |
-| `target/` permissão negada | `target/` criado como **root** (ex.: Maven em Docker) | `sudo chown -R "$USER:$USER" target` ou `sudo rm -rf target`. Use `docker run -u "$(id -u):$(id -g)"` ao compilar no volume. |
-| `Failed to clean ... createdFiles.lst` | Mesmo problema de dono `root` no `target/` | Igual acima. |
-| Tarefa sempre PENDING na tela | UI sem atualizar ou worker não rodou ainda | Aguardar ~15 s; usar painel (atualização auto 5 s) ou Swagger; ver logs da aplicação. |
-| Bean `taskScheduler` duplicado | Nome de classe conflitando com Spring | Este repositório já usa `TaskQueuePollScheduler`. |
-| Erro Lombok / `TypeTag` ao compilar | Versão antiga do projeto com Lombok | Versão atual **sem Lombok**; use JDK 21+. |
-
----
+- O schema é gerado pelo Hibernate (`ddl-auto: update`). Em produção, o ideal seria usar migrações versionadas (Flyway/Liquibase).
+- As listagens não são paginadas.
+- O retry é manual. Um retry automático com *backoff* seria uma evolução natural.
+- Os testes de integração usam H2. Testcontainers com PostgreSQL real aumentaria a fidelidade, especialmente nos testes de concorrência.
+- A API não tem autenticação, já que se trata de um projeto de demonstração.
