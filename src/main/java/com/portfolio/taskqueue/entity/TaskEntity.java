@@ -9,19 +9,35 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "tasks")
+@Table(
+        name = "tasks",
+        indexes = {
+            @Index(name = "idx_tasks_status_created_at", columnList = "status, created_at"),
+            @Index(name = "idx_tasks_type", columnList = "type")
+        })
 public class TaskEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    /**
+     * Controle de concorrência otimista: alterações feitas a partir de uma leitura desatualizada
+     * (ex.: excluir uma tarefa que o worker acabou de reservar) falham em vez de sobrescrever.
+     */
+    @Version
+    // default 0 permite que o ddl-auto=update adicione a coluna em bancos que já têm tarefas
+    @Column(nullable = false, columnDefinition = "bigint default 0 not null")
+    private long version;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
@@ -58,6 +74,10 @@ public class TaskEntity {
 
     public void setId(UUID id) {
         this.id = id;
+    }
+
+    public long getVersion() {
+        return version;
     }
 
     public TaskType getType() {

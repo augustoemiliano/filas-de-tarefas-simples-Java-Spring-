@@ -3,19 +3,27 @@ package com.portfolio.taskqueue.service;
 import com.portfolio.taskqueue.config.TaskQueueProperties;
 import com.portfolio.taskqueue.entity.TaskEntity;
 import com.portfolio.taskqueue.enums.TaskStatus;
-import com.portfolio.taskqueue.enums.TaskType;
 import com.portfolio.taskqueue.repository.TaskRepository;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Simula a execução de uma tarefa já reservada (PROCESSING).
+ *
+ * <p>A espera simulada acontece fora de transação, para não segurar conexão do pool nem locks no
+ * banco durante segundos. A finalização é um UPDATE condicional ({@code where status =
+ * PROCESSING}), então uma tarefa recuperada por timeout ou excluída no meio do caminho não é
+ * sobrescrita.
+ */
 @Service
 public class TaskProcessingWorker {
+
+    static final String SIMULATED_FAILURE_MESSAGE = "Falha simulada no processamento da tarefa.";
 
     private static final Logger log = LoggerFactory.getLogger(TaskProcessingWorker.class);
 
@@ -27,42 +35,33 @@ public class TaskProcessingWorker {
         this.queueProperties = queueProperties;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void process(UUID id) throws InterruptedException {
-        TaskEntity task =
-                taskRepository
-                        .findById(id)
-                        .orElseThrow(() -> new IllegalStateException("Tarefa não encontrada: " + id));
-        if (task.getStatus() != TaskStatus.PROCESSING) {
+        Optional<TaskEntity> found = taskRepository.findById(id);
+        if (found.isEmpty() || found.get().getStatus() != TaskStatus.PROCESSING) {
+            log.warn("Tarefa {} não está mais em PROCESSING; processamento ignorado", id);
             return;
         }
+        TaskEntity task = found.get();
+
         long delayMs = randomDelayMs();
         Thread.sleep(delayMs);
-        boolean success =
-                ThreadLocalRandom.current().nextDouble() < queueProperties.successProbability();
-        Instant now = Instant.now();
-        TaskType type = task.getType();
-        if (success) {
-            task.setStatus(TaskStatus.COMPLETED);
-            task.setProcessedAt(now);
-            task.setErrorMessage(null);
+        boolean success = ThreadLocalRandom.current().nextDouble() < queueProperties.successProbability();
+
+        TaskStatus finalStatus = success ? TaskStatus.COMPLETED : TaskStatus.FAILED;
+        String error = success ? null : SIMULATED_FAILURE_MESSAGE;
+        int updated = taskRepository.finish(id, TaskStatus.PROCESSING, finalStatus, error, Instant.now());
+
+        if (updated == 0) {
+            log.warn("Tarefa {} mudou de estado durante o processamento; resultado descartado", id);
+        } else if (success) {
             log.info(
-                    "Tarefa concluída com sucesso (id={}, type={}, durationMs={})",
-                    id,
-                    type,
-                    delayMs);
+                    "Tarefa concluída com sucesso (id={}, type={}, attempt={}, durationMs={})",
+                    id, task.getType(), task.getAttempts(), delayMs);
         } else {
-            task.setStatus(TaskStatus.FAILED);
-            task.setProcessedAt(now);
-            task.setErrorMessage("Falha simulada no processamento da tarefa.");
             log.warn(
-                    "Tarefa falhou na simulação (id={}, type={}, attempts={}, durationMs={})",
-                    id,
-                    type,
-                    task.getAttempts(),
-                    delayMs);
+                    "Tarefa falhou na simulação (id={}, type={}, attempt={}/{}, durationMs={})",
+                    id, task.getType(), task.getAttempts(), task.getMaxAttempts(), delayMs);
         }
-        taskRepository.save(task);
     }
 
     private long randomDelayMs() {

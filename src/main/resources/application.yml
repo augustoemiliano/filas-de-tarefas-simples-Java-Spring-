@@ -29,10 +29,15 @@ springdoc:
 
 task:
   queue:
+    scheduler-enabled: ${TASK_SCHEDULER_ENABLED:true}
     scheduler-interval-ms: 10000
     max-batch-size: 5
+    max-attempts: 3
+    worker-threads: 2
     processing-delay-min-ms: 2000
     processing-delay-max-ms: 5000
+    # Tarefas em PROCESSING há mais tempo que isto (ex.: app caiu no meio) são marcadas como FAILED
+    processing-timeout-ms: 60000
     success-probability: 0.65
 
 logging:
