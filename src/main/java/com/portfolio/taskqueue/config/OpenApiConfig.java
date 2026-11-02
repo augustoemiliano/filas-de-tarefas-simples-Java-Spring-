@@ -20,7 +20,7 @@ public class OpenApiConfig {
                                         "API REST para enfileiramento e processamento simulado de tarefas em background.")
                                 .contact(
                                         new Contact()
-                                                .name("Portfólio")
-                                                .url("https://github.com")));
+                                                .name("Augusto Emiliano")
+                                                .url("https://github.com/augustoemiliano")));
     }
 }
