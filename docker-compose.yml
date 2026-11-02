@@ -7,6 +7,7 @@ services:
       POSTGRES_USER: ${DB_USER:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
     ports:
+      # Exposto no host para quem quiser rodar a API fora do Docker (./mvnw spring-boot:run)
       - "${DB_PORT:-5432}:5432"
     volumes:
       - taskqueue_pg_data:/var/lib/postgresql/data
@@ -14,7 +15,26 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-taskqueue}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
+
+  app:
+    build: .
+    image: simple-task-queue-api:latest
+    container_name: taskqueue-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Dentro da rede do Compose o banco é acessado pelo nome do serviço, não por localhost
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-taskqueue}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      SERVER_PORT: 8080
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    restart: unless-stopped
 
 volumes:
   taskqueue_pg_data:
