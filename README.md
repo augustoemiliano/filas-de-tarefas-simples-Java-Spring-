@@ -1,6 +1,6 @@
 # Fila de tarefas simples (Java & Spring Boot)
 
-[![CI](https://github.com/augustoemiliano/filas-de-tarefas-simples-Java-Spring-/actions/workflows/ci.yml/badge.svg)](https://github.com/augustoemiliano/filas-de-tarefas-simples-Java-Spring-/actions/workflows/ci.yml)
+[![CI](https://github.com/augustoemiliano/fila-de-tarefas-java-spring/actions/workflows/ci.yml/badge.svg)](https://github.com/augustoemiliano/fila-de-tarefas-java-spring/actions/workflows/ci.yml)
 
 API REST de **fila de tarefas** com persistência em **PostgreSQL** e **processamento simulado em background**. Um cliente cria tarefas (enviar e-mail, gerar relatório etc.), um worker agendado as retira da fila, "executa" cada uma (espera de alguns segundos com sucesso ou falha aleatória) e grava o resultado. Tarefas que falharam podem ser reprocessadas até um limite de tentativas.
 
@@ -124,8 +124,8 @@ Tipos aceitos (`type`): `SEND_EMAIL`, `GENERATE_REPORT`, `PROCESS_FILE`, `SYNC_D
 Pré-requisito: **JDK 21+** (para rodar localmente) ou **Docker** (para rodar tudo em containers).
 
 ```bash
-git clone https://github.com/augustoemiliano/filas-de-tarefas-simples-Java-Spring-.git
-cd filas-de-tarefas-simples-Java-Spring-
+git clone https://github.com/augustoemiliano/fila-de-tarefas-java-spring.git
+cd fila-de-tarefas-java-spring
 ```
 
 ### Opção 1: Docker Compose (PostgreSQL + aplicação)
