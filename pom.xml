@@ -39,6 +39,12 @@
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- Banco em memória para o profile "dev" (sem Docker) e para os testes -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
@@ -67,10 +73,7 @@
                             <rules>
                                 <requireJavaVersion>
                                     <version>[21,)</version>
-                                    <message>
-                                        JDK 21+ necessário. Verifique: mvn -version. Fedora: sudo dnf install java-21-openjdk-devel
-                                        e export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
-                                    </message>
+                                    <message>JDK 21+ necessário (com javac). Verifique com: java -version e javac -version.</message>
                                 </requireJavaVersion>
                             </rules>
                         </configuration>

@@ -1,6 +1,14 @@
+# Profile "dev": roda sem PostgreSQL/Docker, usando H2 em memória (os dados somem ao reiniciar).
+# Uso: ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 spring:
+  datasource:
+    url: jdbc:h2:mem:taskqueue;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
   jpa:
-    show-sql: true
-    properties:
-      hibernate:
-        format_sql: true
+    hibernate:
+      ddl-auto: create-drop
+
+task:
+  queue:
+    scheduler-interval-ms: 5000
